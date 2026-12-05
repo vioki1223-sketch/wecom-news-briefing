@@ -50,6 +50,9 @@ class NewsItem:
     is_official: bool = False
     points: int = 0
     comments: int = 0
+    article_text: str = ""
+    fetch_status: str = "not_fetched"
+    from_google_news: bool = False
 
 
 FEEDS: List[FeedConfig] = [
@@ -314,6 +317,7 @@ def _fetch_single_rss(cfg: FeedConfig, timeout: int = 12) -> List[NewsItem]:
                     summary_raw=summary,
                     base_weight=weight,
                     is_official=cfg.is_official,
+                    from_google_news=("news.google.com" in cfg.url),
                 )
             )
     except Exception as exc:

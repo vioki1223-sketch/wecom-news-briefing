@@ -10,6 +10,7 @@ __pycache__/
 .venv/
 venv/
 
-# Local runtime temp outputs
+# Local runtime temp outputs & local state caches
+state/
 tmp/
 *.log

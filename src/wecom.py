@@ -48,6 +48,7 @@ def render_wecom_messages(
     mode: str,
     now_utc: datetime | None = None,
     is_test: bool = False,
+    editor_badge: str = "",
 ) -> List[str]:
     """将新闻列表渲染为符合企业微信 4096 UTF-8 字节硬上限的 Markdown 消息切片列表。"""
     if not items:
@@ -59,19 +60,21 @@ def render_wecom_messages(
 
     if mode == "breaking":
         title_prefix = "🧪 【连通实测 · 实时突发快讯】" if is_test else "🚨 【实时突发快讯】"
+        sub = editor_badge or f"监测时间：{date_str} {time_str}（北京时间）· 高优动态直达"
         header_base = (
             f"## {title_prefix}\n"
-            f"<font color=\"comment\">监测时间：{date_str} {time_str}（北京时间）· 高优动态直达</font>\n"
+            f"<font color=\"comment\">{sub}</font>\n"
         )
     else:
         title_prefix = f"🧪 【部署实测】每日科技与全球早报（{date_str}）" if is_test else f"📰 每日科技与全球早报（{date_str}）"
+        sub = editor_badge or "聚焦 OpenAI / Codex / Gemini / DeepSeek · 硬件外设 · 全球要闻"
         header_base = (
             f"## {title_prefix}\n"
-            f"<font color=\"comment\">聚焦 OpenAI / Codex / Gemini / DeepSeek · 硬件外设 · 全球要闻</font>\n"
+            f"<font color=\"comment\">{sub}</font>\n"
         )
 
     footer = (
-        "\n<font color=\"comment\">—— 自动核验时效与去重 · GitHub Actions 云端守护</font>"
+        "\n<font color=\"comment\">—— 群内 @Antigravity + 编号可就任意条目展开深聊 · 全文核验防重复</font>"
     )
 
     blocks = [_format_single_item_block(i + 1, it) for i, it in enumerate(items)]

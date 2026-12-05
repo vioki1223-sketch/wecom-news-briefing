@@ -2,14 +2,15 @@ name: WeCom Daily News & Breaking Alert Bot
 
 on:
   schedule:
-    # 每天 00:00 UTC = 北京时间早上 08:00 自动发送每日精选简报
-    - cron: '0 0 * * *'
-    # 错峰每 15 分钟巡检一次实时突发新闻（如 Codex/Gemini 重置、重磅发布、服务异常），无突发时静默退出
-    - cron: '12,27,42,57 * * * *'
+    # 每天 00:15 UTC = 北京时间早上 08:15 关机无缝兜底：
+    # 若本机 Antigravity 08:00 已亲笔咀嚼推送完毕并写入 bot-state 今日锁，云端自动静默跳过；若电脑关机则自动接管
+    - cron: '15 0 * * *'
+    # 关机守夜突发巡检（本机开机时由本地 3 分钟极速哨兵主导，共享 bot-state 永不重发）
+    - cron: '12,42 * * * *'
   workflow_dispatch:
     inputs:
       mode:
-        description: '运行模式：daily（早报正式推送）/ breaking（突发巡检）/ test（实测验证，不写去重库）'
+        description: '运行模式：daily（早报，遇今日锁自动跳过）/ breaking（突发巡检）/ test（实测不写状态）'
         required: true
         default: 'test'
         type: choice
@@ -17,6 +18,11 @@ on:
           - test
           - daily
           - breaking
+      force:
+        description: '是否强制忽略当日早报互斥锁'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -29,7 +35,7 @@ concurrency:
 jobs:
   push-briefing:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
 
     steps:
       - name: Checkout repository
@@ -44,14 +50,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Restore seen history from isolated bot-state branch
+      - name: Restore seen history & daily lock from isolated bot-state branch
         run: |
           mkdir -p state
           if git ls-remote --exit-code --heads origin bot-state >/dev/null 2>&1; then
             git fetch origin bot-state --depth=1
-            git show origin/bot-state:seen_history.json > state/seen_history.json 2>/dev/null || echo '{"records":[]}' > state/seen_history.json
+            git show origin/bot-state:seen_history.json > state/seen_history.json 2>/dev/null || echo '{"records":[],"daily_sent_dates":{}}' > state/seen_history.json
           else
-            echo '{"records":[]}' > state/seen_history.json
+            echo '{"records":[],"daily_sent_dates":{}}' > state/seen_history.json
           fi
 
       - name: Determine execution mode
@@ -59,13 +65,13 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "0 0 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "15 0 * * *" ]; then
             echo "mode=daily" >> "$GITHUB_OUTPUT"
           else
             echo "mode=breaking" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run news briefing bot
+      - name: Run news briefing bot (full-text extraction + deep analysis)
         id: run_bot
         env:
           PYTHONPATH: .
@@ -76,9 +82,13 @@ jobs:
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          python -m src.main --mode "${{ steps.resolve_mode.outputs.mode }}" --max-items 5 --state-file state/seen_history.json
+          EXTRA_FLAGS=""
+          if [ "${{ inputs.force }}" = "true" ]; then
+            EXTRA_FLAGS="--force"
+          fi
+          python -m src.main --mode "${{ steps.resolve_mode.outputs.mode }}" --max-items 5 --state-file state/seen_history.json $EXTRA_FLAGS
 
-      - name: Persist seen history to isolated bot-state branch
+      - name: Persist seen history & daily lock to isolated bot-state branch
         if: steps.run_bot.outputs.state_updated == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -90,6 +100,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add seen_history.json
-          git commit -m "chore(state): update seen news history [skip ci]"
+          git commit -m "chore(state): update seen news history & daily lock [skip ci]"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin bot-state

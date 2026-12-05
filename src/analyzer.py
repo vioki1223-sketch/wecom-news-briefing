@@ -63,6 +63,41 @@ QUESTION_NOISE_RE = re.compile(
 )
 PRERELEASE_NOISE_RE = re.compile(r"\b(alpha|beta|rc\d*|nightly|canary|dev-build)\b", re.I)
 
+# 权威信源白名单分级（彻底拦截三流搬运站与个人博客挤掉顶流一手源）
+TIER_S_SOURCE_KEYWORDS = (
+    "openai official", "openai status", "openai codex releases", "gemini cli releases",
+    "claude code releases", "google ai blog", "anthropic", "deepseek", "nvidia", "apple newsroom",
+)
+TIER_A_SOURCE_KEYWORDS = (
+    "wsj", "wall street journal", "reuters", "bloomberg", "financial times", "the information",
+    "the verge", "techcrunch", "ars technica", "tom's hardware", "wired", "phoronix",
+    "videocardz", "bbc", "nyt", "new york times", "cnbc", "associated press", "ap news",
+    "ieee spectrum", "mit technology review", "nature", "机器之心", "量子位", "少数派", "36氪",
+)
+LOW_QUALITY_SOURCES = {
+    "howl.link", "biggo finance", "tech times", "msn", "yahoo", "yahoo finance", "aol",
+    "devdiscourse", "analytics insight", "marktechpost", "benzinga", "seeking alpha",
+    "the mac observer", "ai magazine", "jetstream.blog", "investing.com", "tipranks",
+}
+
+
+def source_authority_adjustment(item: NewsItem) -> float:
+    src = (item.source_name or "").strip().lower()
+    if item.is_official or any(k in src for k in TIER_S_SOURCE_KEYWORDS):
+        return 20.0
+    if src in LOW_QUALITY_SOURCES:
+        return -36.0
+    if any(k in src for k in TIER_A_SOURCE_KEYWORDS):
+        return 14.0
+    if src == "hacker news":
+        return 10.0 if item.points >= 120 else 4.0
+    if src.startswith("reddit "):
+        return 4.0 if item.points >= 40 else -8.0
+    # Google News 抓到的陌生个人博客或非知名小站降权，防止挤占顶流原发媒体名额
+    if getattr(item, "from_google_news", False):
+        return -18.0
+    return 0.0
+
 
 @dataclass
 class EnrichedBriefItem:
@@ -126,7 +161,7 @@ def is_similar_to_any(tokens: Set[str], existing_token_sets: Sequence[Set[str]],
 def score_daily_item(item: NewsItem, now_utc: datetime) -> float:
     age_hours = max(0.0, (now_utc - item.published_at).total_seconds() / 3600.0)
     freshness_bonus = max(0.0, 18.0 - age_hours * 0.6)
-    score = float(item.base_weight) + freshness_bonus
+    score = float(item.base_weight) + freshness_bonus + source_authority_adjustment(item)
 
     blob = f"{item.title} {item.summary_raw}"
     if PRIORITY_AI_PATTERNS.search(blob):
@@ -134,7 +169,7 @@ def score_daily_item(item: NewsItem, now_utc: datetime) -> float:
     elif HARDWARE_PATTERNS.search(blob):
         score += 14.0
     elif item.category == "world":
-        score += 10.0
+        score += 12.0
 
     if item.points >= 100:
         score += min(15.0, item.points / 30.0)
@@ -142,8 +177,6 @@ def score_daily_item(item: NewsItem, now_utc: datetime) -> float:
         score -= 40.0
     if PRERELEASE_NOISE_RE.search(item.title):
         score -= 35.0
-    if item.source_name.lower() in {"howl.link", "msn", "yahoo"}:
-        score -= 25.0
     return score
 
 
@@ -381,15 +414,17 @@ def build_briefing_items(
 
     cand_payload = []
     for idx, c in enumerate(candidates):
+        body_excerpt = (c.article_text or c.summary_raw or "")[:1800]
         cand_payload.append(
             {
                 "index": idx,
                 "source": c.source_name,
                 "category": c.category,
                 "is_official": c.is_official,
+                "fetch_status": c.fetch_status,
                 "published_bjt": c.published_at.astimezone(BJT).strftime("%Y-%m-%d %H:%M"),
                 "title": c.title,
-                "snippet": c.summary_raw[:320],
+                "article_excerpt": body_excerpt,
             }
         )
 
@@ -413,6 +448,7 @@ def build_briefing_items(
         "你绝对不能做干巴巴的新闻搬运工！必须把每条入选新闻彻底「咀嚼消化」，看透 PR 辞令背后的真实动机、技术含金量或商业算盘，再带着鲜明的独立判断与实操看法输出。\n"
         "所有输出必须使用犀利、自然、信息密度极高的简体中文（专有名词如 OpenAI、Codex、Gemini、DeepSeek、RTX 5090 保留原名）。\n"
         "【严禁空话黑名单】：绝不允许出现“值得持续关注 / 具有深远意义 / 让我们拭目以待 / 推动行业高质量发展”等正确废话！\n"
+        "【严禁看标题臆测红线】：必须严格基于提供的 `article_excerpt` 正文内容提炼事实；若 `fetch_status` 标为 `paywall_or_short` 且缺少正文细节，严禁编造具体跑分、金额或未出现的原话，只基于确定事实做精准分析，并优先选择拿到完整正文（`fulltext`）的权威信源！\n"
         "你只能输出合法的 JSON 对象，格式严格如下，不要包裹多余解释：\n"
         "{\n"
         '  "items": [\n'
@@ -441,22 +477,25 @@ def build_briefing_items(
                 if not content:
                     continue
             else:
+                req_body = {
+                    "model": model_name,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                }
+                # deepseek-reasoner 等深度推理模型不支持显式 temperature/response_format，自动兼容
+                if "reasoner" not in model_name.lower():
+                    req_body["temperature"] = 0.2
+                    req_body["response_format"] = {"type": "json_object"}
                 resp = requests.post(
                     api_url,
                     headers={
                         "Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json",
                     },
-                    json={
-                        "model": model_name,
-                        "temperature": 0.2,
-                        "response_format": {"type": "json_object"},
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                    },
-                    timeout=35,
+                    json=req_body,
+                    timeout=90 if "reasoner" in model_name.lower() else 45,
                 )
                 if resp.status_code != 200:
                     logger.warning("LLM 接口 [%s] 返回 HTTP %d，尝试下一备选。", model_name, resp.status_code)
