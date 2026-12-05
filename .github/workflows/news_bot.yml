@@ -1,0 +1,95 @@
+name: WeCom Daily News & Breaking Alert Bot
+
+on:
+  schedule:
+    # 每天 00:00 UTC = 北京时间早上 08:00 自动发送每日精选简报
+    - cron: '0 0 * * *'
+    # 错峰每 15 分钟巡检一次实时突发新闻（如 Codex/Gemini 重置、重磅发布、服务异常），无突发时静默退出
+    - cron: '12,27,42,57 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '运行模式：daily（早报正式推送）/ breaking（突发巡检）/ test（实测验证，不写去重库）'
+        required: true
+        default: 'test'
+        type: choice
+        options:
+          - test
+          - daily
+          - breaking
+
+permissions:
+  contents: write
+  models: read
+
+concurrency:
+  group: wecom-news-briefing-state
+  cancel-in-progress: false
+
+jobs:
+  push-briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore seen history from isolated bot-state branch
+        run: |
+          mkdir -p state
+          if git ls-remote --exit-code --heads origin bot-state >/dev/null 2>&1; then
+            git fetch origin bot-state --depth=1
+            git show origin/bot-state:seen_history.json > state/seen_history.json 2>/dev/null || echo '{"records":[]}' > state/seen_history.json
+          else
+            echo '{"records":[]}' > state/seen_history.json
+          fi
+
+      - name: Determine execution mode
+        id: resolve_mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 0 * * *" ]; then
+            echo "mode=daily" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=breaking" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run news briefing bot
+        id: run_bot
+        env:
+          PYTHONPATH: .
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python -m src.main --mode "${{ steps.resolve_mode.outputs.mode }}" --max-items 5 --state-file state/seen_history.json
+
+      - name: Persist seen history to isolated bot-state branch
+        if: steps.run_bot.outputs.state_updated == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TMP_DIR=$(mktemp -d)
+          cp state/seen_history.json "$TMP_DIR/seen_history.json"
+          cd "$TMP_DIR"
+          git init -b bot-state
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seen_history.json
+          git commit -m "chore(state): update seen news history [skip ci]"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin bot-state
