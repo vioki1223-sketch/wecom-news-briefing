@@ -239,14 +239,44 @@ def filter_and_rank_candidates(
     return balanced[:16]
 
 
-def _resolve_llm_endpoints() -> List[Tuple[str, str, str]]:
+def _call_gemini_native(api_key: str, system_prompt: str, user_prompt: str, model: str = "gemini-2.5-flash") -> Optional[str]:
+    """调用 Google Gemini 原生 generateContent JSON 接口（免费层高兼容通道）。"""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    resp = requests.post(
+        url,
+        params={"key": api_key},
+        headers={"Content-Type": "application/json"},
+        json={
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "temperature": 0.2,
+                "responseMimeType": "application/json",
+            },
+        },
+        timeout=35,
+    )
+    if resp.status_code != 200:
+        logger.warning("Gemini 原生接口 [%s] 返回 HTTP %d", model, resp.status_code)
+        return None
+    data = resp.json()
+    candidates = data.get("candidates") or []
+    if not candidates:
+        return None
+    parts = candidates[0].get("content", {}).get("parts") or []
+    if not parts:
+        return None
+    return str(parts[0].get("text") or "")
+
+
+def _resolve_llm_endpoints() -> List[Tuple[str, str, str, str]]:
     """
-    按优先级解析可用大模型端点（(api_url, api_key, model_name)）：
+    按优先级解析可用大模型端点（(provider_type, api_url, api_key, model_name)）：
     1. 自定义兼容接口（LLM_API_KEY + LLM_BASE_URL + LLM_MODEL）
-    2. Google Gemini 免费层 OpenAI 兼容端点（GEMINI_API_KEY）
-    3. GitHub Models 免费内置端点（GITHUB_TOKEN -> models.github.ai）
+    2. GitHub Models 免费内置端点（GITHUB_TOKEN -> models.github.ai）
+    3. Google Gemini 免费层原生接口（GEMINI_API_KEY）
     """
-    endpoints: List[Tuple[str, str, str]] = []
+    endpoints: List[Tuple[str, str, str, str]] = []
 
     custom_key = (os.environ.get("LLM_API_KEY") or "").strip()
     if custom_key:
@@ -257,27 +287,22 @@ def _resolve_llm_endpoints() -> List[Tuple[str, str, str]]:
         if not base_url.endswith("/chat/completions"):
             base_url = base_url.rstrip("/") + "/chat/completions"
         model = (os.environ.get("LLM_MODEL") or "gpt-4o-mini").strip()
-        endpoints.append((base_url, custom_key, model))
-
-    gemini_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
-    if gemini_key:
-        endpoints.append(
-            (
-                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-                gemini_key,
-                "gemini-2.5-flash",
-            )
-        )
+        endpoints.append(("openai_compat", base_url, custom_key, model))
 
     gh_token = (os.environ.get("MODELS_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
     if gh_token:
         endpoints.append(
             (
+                "openai_compat",
                 "https://models.github.ai/inference/chat/completions",
                 gh_token,
                 "openai/gpt-4o-mini",
             )
         )
+
+    gemini_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if gemini_key:
+        endpoints.append(("gemini_native", "", gemini_key, "gemini-2.5-flash"))
 
     return endpoints
 
@@ -397,30 +422,35 @@ def build_briefing_items(
         f"【今日候选新闻池（JSON）】：\n{json.dumps(cand_payload, ensure_ascii=False, indent=2)}"
     )
 
-    for api_url, api_key, model_name in endpoints:
+    for provider_type, api_url, api_key, model_name in endpoints:
         try:
-            resp = requests.post(
-                api_url,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": model_name,
-                    "temperature": 0.2,
-                    "response_format": {"type": "json_object"},
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                },
-                timeout=35,
-            )
-            if resp.status_code != 200:
-                logger.warning("LLM 接口 [%s] 返回 HTTP %d，尝试下一备选。", model_name, resp.status_code)
-                continue
+            if provider_type == "gemini_native":
+                content = _call_gemini_native(api_key, system_prompt, user_prompt, model=model_name)
+                if not content:
+                    continue
+            else:
+                resp = requests.post(
+                    api_url,
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model_name,
+                        "temperature": 0.2,
+                        "response_format": {"type": "json_object"},
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                    },
+                    timeout=35,
+                )
+                if resp.status_code != 200:
+                    logger.warning("LLM 接口 [%s] 返回 HTTP %d，尝试下一备选。", model_name, resp.status_code)
+                    continue
+                content = resp.json()["choices"][0]["message"]["content"]
 
-            content = resp.json()["choices"][0]["message"]["content"]
             content_clean = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip(), flags=re.I)
             parsed = json.loads(content_clean)
             raw_items = parsed.get("items", [])
