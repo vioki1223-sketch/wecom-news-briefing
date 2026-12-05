@@ -111,6 +111,7 @@ def test_wecom_markdown_utf8_byte_guard_and_masking() -> None:
             title_zh=f"测试超长新闻标题第 {i} 条：OpenAI 与 Gemini 最新能力演进",
             summary_zh="这是一段非常详实的中文核心事实摘要，用于验证企业微信机器人在多条长文本场景下的 UTF-8 字节上限自动分页能力。" * 4,
             impact_zh="对 AI 编程工具用户、API 开发者及硬件算力生态具有重要指导意义。" * 3,
+            opinion_zh="别被宣传跑分带节奏，看清真实配额与本地推理显存门槛再决定是否切换主力栈。" * 2,
             url=f"https://openai.com/news/item-{i}",
             canonical_url=f"https://openai.com/news/item-{i}",
             source_name="OpenAI Official",

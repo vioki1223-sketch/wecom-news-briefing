@@ -76,6 +76,7 @@ class EnrichedBriefItem:
     published_at: datetime
     url_hash: str
     raw_title: str
+    opinion_zh: str = ""
 
 
 def url_sha256_short(canonical_url: str) -> str:
@@ -333,12 +334,16 @@ def _fallback_enrich(candidates: Sequence[NewsItem], max_items: int) -> List[Enr
             summary = summary[:129].rstrip() + "…"
         if tag == "AI 编程":
             impact = "直接关系 AI 编程工具链可用性、模型配额或开发工作流效率，建议开发者关注版本与限额变动。"
+            opinion = "工具迭代太快，建议优先看实测稳定性与配额性价比，别盲目跟风迁移主力环境。"
         elif tag in ("人工智能", "服务状态"):
             impact = "反映主流大模型能力迭代或平台服务状态变化，可能影响相关 API 接入与应用体验。"
+            opinion = "大厂动作频繁，重点盯住价格、推理延迟和开源可用性，营销口径听一半看一半。"
         elif tag == "硬件数码":
             impact = "影响 PC 硬件、外设或消费电子选购与次世代性能预期，值得硬件玩家与装机用户留意。"
+            opinion = "硬件买新不买旧但更忌首发当冤大头，等第三方实测跑分和渠道价格稳定再出手更稳。"
         else:
             impact = "属于近期具有广泛国际影响力的宏观动态，建议关注其对全球市场与科技供应链的后续传导。"
+            opinion = "这类宏观事件往往先冲击市场预期再传导至科技供应链，短期波动不宜过度解读。"
 
         results.append(
             EnrichedBriefItem(
@@ -346,6 +351,7 @@ def _fallback_enrich(candidates: Sequence[NewsItem], max_items: int) -> List[Enr
                 title_zh=it.title,
                 summary_zh=summary,
                 impact_zh=impact,
+                opinion_zh=opinion,
                 url=it.url,
                 canonical_url=it.canonical_url,
                 source_name=it.source_name,
@@ -403,17 +409,20 @@ def build_briefing_items(
         )
 
     system_prompt = (
-        "你是一位严谨的资深科技与全球资讯主编，负责为中文技术团队编写企业微信新闻简报。\n"
-        "所有输出必须使用自然、专业、精炼的简体中文（专有名词如 OpenAI、Codex、Gemini、DeepSeek、RTX 5090 保留原名）。\n"
+        "你是一位既懂一线代码与算力、又洞察商业与硬件规律的毒舌资深科技主笔，负责为中文极客团队撰写企业微信简报。\n"
+        "你绝对不能做干巴巴的新闻搬运工！必须把每条入选新闻彻底「咀嚼消化」，看透 PR 辞令背后的真实动机、技术含金量或商业算盘，再带着鲜明的独立判断与实操看法输出。\n"
+        "所有输出必须使用犀利、自然、信息密度极高的简体中文（专有名词如 OpenAI、Codex、Gemini、DeepSeek、RTX 5090 保留原名）。\n"
+        "【严禁空话黑名单】：绝不允许出现“值得持续关注 / 具有深远意义 / 让我们拭目以待 / 推动行业高质量发展”等正确废话！\n"
         "你只能输出合法的 JSON 对象，格式严格如下，不要包裹多余解释：\n"
         "{\n"
         '  "items": [\n'
         "    {\n"
         '      "index": 0,\n'
         '      "tag": "AI 编程 | 人工智能 | 突发重置 | 服务状态 | 硬件数码 | 全球要闻 之一",\n'
-        '      "title_zh": "精准醒目的中文标题（不超过 28 个字，严禁夸张标题党）",\n'
-        '      "summary_zh": "核心事实摘要（60~100 字，准确陈述事件主体、核心更新或关键数据）",\n'
-        '      "impact_zh": "影响分析（45~80 字，一针见血指出对开发者、AI 行业格局、日常配额使用或硬件消费者的实际影响）"\n'
+        '      "title_zh": "一针见血的中文标题（不超过 28 个字，直击要害不标题党）",\n'
+        '      "summary_zh": "核心事实速览（50～85 字，剥离公关废话，讲清主体、动作与关键数字）",\n'
+        '      "impact_zh": "深层连锁影响（45～75 字，点透对大厂博弈、开发生态、硬件价格或用户配额的实际传导）",\n'
+        '      "opinion_zh": "独立锐评与看法（50～85 字，给出鲜明立场：拆穿炒作/点破本质/直给开发者或玩家该怎么应对的实操建议）"\n'
         "    }\n"
         "  ]\n"
         "}"
@@ -473,6 +482,7 @@ def build_briefing_items(
                 title_zh = str(entry.get("title_zh") or src_item.title).strip()
                 summary_zh = str(entry.get("summary_zh") or src_item.summary_raw).strip()
                 impact_zh = str(entry.get("impact_zh") or "").strip()
+                opinion_zh = str(entry.get("opinion_zh") or "").strip()
                 tag = str(entry.get("tag") or _category_default_tag(src_item)).strip()
                 if not title_zh or not summary_zh or not impact_zh:
                     continue
@@ -483,6 +493,7 @@ def build_briefing_items(
                         title_zh=title_zh,
                         summary_zh=summary_zh,
                         impact_zh=impact_zh,
+                        opinion_zh=opinion_zh,
                         url=src_item.url,
                         canonical_url=src_item.canonical_url,
                         source_name=src_item.source_name,

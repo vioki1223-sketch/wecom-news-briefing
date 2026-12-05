@@ -30,12 +30,17 @@ def mask_webhook_url(url: str) -> str:
 
 def _format_single_item_block(idx: int, item: EnrichedBriefItem) -> str:
     pub_bjt = item.published_at.astimezone(BJT).strftime("%m-%d %H:%M")
-    return (
-        f"**{idx}.** <font color=\"info\">【{item.tag}】</font>**{item.title_zh}**\n"
-        f"> **摘要**：{item.summary_zh}\n"
-        f"> **影响分析**：{item.impact_zh}\n"
+    lines = [
+        f"**{idx}.** <font color=\"info\">【{item.tag}】</font>**{item.title_zh}**",
+        f"> **速览**：{item.summary_zh}",
+        f"> **影响**：{item.impact_zh}",
+    ]
+    if item.opinion_zh:
+        lines.append(f"> **锐评**：{item.opinion_zh}")
+    lines.append(
         f"> <font color=\"comment\">来源：</font>[{item.source_name}]({item.url}) <font color=\"comment\">· {pub_bjt} BJT</font>"
     )
+    return "\n".join(lines)
 
 
 def render_wecom_messages(
