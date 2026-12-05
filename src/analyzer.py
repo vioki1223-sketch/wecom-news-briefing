@@ -141,6 +141,8 @@ def score_daily_item(item: NewsItem, now_utc: datetime) -> float:
         score -= 40.0
     if PRERELEASE_NOISE_RE.search(item.title):
         score -= 35.0
+    if item.source_name.lower() in {"howl.link", "msn", "yahoo"}:
+        score -= 25.0
     return score
 
 
@@ -239,7 +241,7 @@ def filter_and_rank_candidates(
     return balanced[:16]
 
 
-def _call_gemini_native(api_key: str, system_prompt: str, user_prompt: str, model: str = "gemini-2.5-flash") -> Optional[str]:
+def _call_gemini_native(api_key: str, system_prompt: str, user_prompt: str, model: str = "gemini-flash-latest") -> Optional[str]:
     """调用 Google Gemini 原生 generateContent JSON 接口（免费层高兼容通道）。"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     resp = requests.post(
@@ -254,7 +256,7 @@ def _call_gemini_native(api_key: str, system_prompt: str, user_prompt: str, mode
                 "responseMimeType": "application/json",
             },
         },
-        timeout=35,
+        timeout=45,
     )
     if resp.status_code != 200:
         logger.warning("Gemini 原生接口 [%s] 返回 HTTP %d", model, resp.status_code)
@@ -266,7 +268,8 @@ def _call_gemini_native(api_key: str, system_prompt: str, user_prompt: str, mode
     parts = candidates[0].get("content", {}).get("parts") or []
     if not parts:
         return None
-    return str(parts[0].get("text") or "")
+    non_thought = [str(p.get("text") or "") for p in parts if not p.get("thought") and p.get("text")]
+    return non_thought[-1] if non_thought else str(parts[-1].get("text") or "")
 
 
 def _resolve_llm_endpoints() -> List[Tuple[str, str, str, str]]:
@@ -302,7 +305,7 @@ def _resolve_llm_endpoints() -> List[Tuple[str, str, str, str]]:
 
     gemini_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if gemini_key:
-        endpoints.append(("gemini_native", "", gemini_key, "gemini-2.5-flash"))
+        endpoints.append(("gemini_native", "", gemini_key, "gemini-flash-latest"))
 
     return endpoints
 
