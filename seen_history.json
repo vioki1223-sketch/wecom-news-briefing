@@ -1,0 +1,291 @@
+{
+  "updated_at": "2026-12-06T17:17:07.144132+00:00",
+  "daily_sent_dates": {
+    "2026-12-05": {
+      "by": "antigravity-local",
+      "at": "2026-12-05T19:06:20.696114+08:00",
+      "count": 5
+    },
+    "2026-12-06": {
+      "by": "antigravity-local",
+      "at": "2026-12-06T08:02:32.930698+08:00",
+      "count": 5
+    }
+  },
+  "records": [
+    {
+      "url_hash": "638751a4bc9cb018",
+      "canonical_url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.337",
+      "title": "v2.1.337",
+      "title_zh": "Claude Code 发布 v2.1.337，支持终端 Git 插件一键安装",
+      "mode": "daily",
+      "sent_at": "2026-12-05T05:57:47.247179+00:00"
+    },
+    {
+      "url_hash": "8ee86e7cc61ec641",
+      "canonical_url": "https://news.google.com/rss/articles/CBMilAFBVV95cUxNTjdsNFFuYWNqUnFfUFdKNGJTM2FMOExNVURPTDFMQ0dDRDFnb3ItZmI1aTZiVmpoSTVwVFQ4Sk9GZ2VXVXpOeVZnSnpkMVF3NjYtZnl5T0xhemh6YlF0bS1lX0ZDREtEYWphcklYOEM3ZW9wOVlHaFpCek1wVmIyOVNQc1VUcEJmMlBUU2JZaWdMblVV",
+      "title": "DeepSeek Weighs Limits on Open-Weight AI Releases",
+      "title_zh": "传 DeepSeek 正评估限制未来大模型开放权重发布",
+      "mode": "daily",
+      "sent_at": "2026-12-05T05:57:47.247179+00:00"
+    },
+    {
+      "url_hash": "8be9ffafef01565d",
+      "canonical_url": "https://status.openai.com//incidents/01M917EE0Y1DMFPWYC5PNV4KP1",
+      "title": "Intermittent errors starting and resuming Codex Cloud tasks",
+      "title_zh": "OpenAI 监控 Codex Cloud 偶发异常，启动与恢复已基本恢复",
+      "mode": "daily",
+      "sent_at": "2026-12-05T05:57:47.247179+00:00"
+    },
+    {
+      "url_hash": "31584dcc015cb7d9",
+      "canonical_url": "https://www.bbc.co.uk/news/articles/cm4gn0k3yl1do?at_campaign=rss&at_medium=RSS",
+      "title": "Trump defends Jensen Huang day after Nvidia CEO's grilling in Congress",
+      "title_zh": "英伟达 CEO 赴国会作证后获特朗普力挺，称芯片为关键武器",
+      "mode": "daily",
+      "sent_at": "2026-12-05T05:57:47.247179+00:00"
+    },
+    {
+      "url_hash": "264d76f0f867e53a",
+      "canonical_url": "https://www.tomshardware.com/pc-components/cooling/intels-nova-lake-processors-will-not-require-new-cpu-cooler-chips-require-new-motherboard-but-existing-lga-1851-hardware-gets-compatibility-support",
+      "title": "Intel’s Nova Lake processors will not require new CPU cooler",
+      "title_zh": "英特尔下代 Nova Lake 架构确认兼容 LGA 1851 散热器",
+      "mode": "daily",
+      "sent_at": "2026-12-05T05:57:47.247179+00:00"
+    },
+    {
+      "url_hash": "d60c96e50bc49186",
+      "canonical_url": "https://techcrunch.com/2026/12/04/openais-annualized-revenue-reportedly-hovers-at-50b",
+      "title": "OpenAI’s annualized revenue reportedly hovers at $50B",
+      "title_zh": "OpenAI 营收停滞 500 亿美元，收紧 GPT-6.2 限额备战 IPO",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-05T11:06:20.696114+00:00"
+    },
+    {
+      "url_hash": "ecbb66f5cf9fb7a0",
+      "canonical_url": "https://www.newscientist.com/article/2602472-openai-solved-a-huge-problem-in-computer-science-and-didnt-even-notice",
+      "title": "OpenAI's matrix multiplication paper solved a harder problem in computer science",
+      "title_zh": "OpenAI 模型写论文「顺手」攻克 50 年计算机电路难题",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-05T11:06:20.696114+00:00"
+    },
+    {
+      "url_hash": "cb84aa9c14cf50ee",
+      "canonical_url": "https://echo.ls/dots-cwc",
+      "title": "My OpenAI Dot made a discovery without me asking",
+      "title_zh": "OpenAI 常驻 Agent「Dot」未受指令 29 秒破数学纪录",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-05T11:06:20.696114+00:00"
+    },
+    {
+      "url_hash": "0c179031d1f4d108",
+      "canonical_url": "https://spectrum.ieee.org/anthropic-ipo-security",
+      "title": "Claude still falls for old jailbreak exploits",
+      "title_zh": "1.5 万亿美元 IPO 后，Claude 仍被旧越狱漏洞一字不差击穿",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-05T11:06:20.696114+00:00"
+    },
+    {
+      "url_hash": "3b0c801580e91e43",
+      "canonical_url": "https://pasqualepillitteri.it/zh/news/39363/sglang-1-0-deepseek-v4-flash-16gb-xianka",
+      "title": "SGLang 1.0发布，DeepSeek V4 Flash单张16GB显卡就能跑",
+      "title_zh": "SGLang 1.0让2840亿参数模型塞进16GB显卡",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T11:32:24.978459+00:00"
+    },
+    {
+      "url_hash": "429850c5a853069f",
+      "canonical_url": "https://pasqualepillitteri.it/en/news/39357/sglang-1-0-deepseek-v4-flash-16gb-gpu",
+      "title": "SGLang 1.0 Is Out, DeepSeek V4 Flash Runs on a 16 GB GPU",
+      "title_zh": "同一发布两条信源打架，SGLang 1.0数据需交叉验证",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T11:32:24.978459+00:00"
+    },
+    {
+      "url_hash": "471f8ba4f661a20b",
+      "canonical_url": "https://the-decoder.com/chinese-ai-developers-target-googles-gemini-4-for-distillation-after-anthropic-and-openai-lock-down-their-models",
+      "title": "Chinese AI developers target Google's Gemini 4 for distillation after Anthropic and OpenAI lock down their models",
+      "title_zh": "OpenAI、Anthropic 封堵后，中国开发者转向蒸馏 Gemini 4",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T16:25:58.893901+00:00"
+    },
+    {
+      "url_hash": "5f5b4144ec8aad1a",
+      "canonical_url": "https://www.tomshardware.com/laptops/gaming-laptops/best-buy-slashes-usd890-off-the-rtx-5070-powered-hp-hyperx-omen-15-gaming-laptop-16-core-ryzen-9-8940hx-180-hz-2-5k-display-and-upgradeable-memory",
+      "title": "Best Buy slashes $890 off the RTX 5070-powered HP HyperX Omen 15 gaming laptop — 16-core Ryzen 9 8940HX, 180 Hz 2.5K display, and upgradeable memory",
+      "title_zh": "RTX 5070 版 Omen 15 直降 890 美元至 1499 美元",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T16:25:58.893901+00:00"
+    },
+    {
+      "url_hash": "4dc1b7a8c0508de0",
+      "canonical_url": "https://www.anthropic.com/news/joint-statement-cryptography",
+      "title": "Joint statement from Anthropic and OpenAI on recent advances in cryptography",
+      "title_zh": "Anthropic 与 OpenAI 联合披露：未发布模型发现互联网加密弱点",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T18:22:27.860769+00:00"
+    },
+    {
+      "url_hash": "a8e54e5f5765999c",
+      "canonical_url": "https://status.openai.com//incidents/01M91KSA0G2CSC3N9HSRBXSWJC",
+      "title": "Elevated error rates in the Agents API",
+      "title_zh": "OpenAI Agents API 报错率飙升后已恢复",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T19:23:48.917784+00:00"
+    },
+    {
+      "url_hash": "5eba77a44ffc04eb",
+      "canonical_url": "https://www.theverge.com/ai-artificial-intelligence/1050928/openai-anthropic-weaknesses-internet-cryptography",
+      "title": "OpenAI and Anthropic found ‘weaknesses’ in internet cryptography",
+      "title_zh": "OpenAI与Anthropic联手捅破互联网加密底座",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T19:55:51.347597+00:00"
+    },
+    {
+      "url_hash": "7157b6db1475725d",
+      "canonical_url": "https://status.openai.com//incidents/01M944191D1M1Z7RX5S060K8Y5",
+      "title": "Elevated errors in ChatGPT conversations",
+      "title_zh": "ChatGPT 对话功能报错率飙升，官方紧急排查中",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T22:13:40.305881+00:00"
+    },
+    {
+      "url_hash": "26265ca7246735c1",
+      "canonical_url": "https://digg.com/ai/iox31kz7",
+      "title": "Sundar Pichai cheers Antigravity’s Gemini quota reset announcement—with four exclamation marks",
+      "title_zh": "Antigravity 周活破 500 万，Gemini 配额全员重置",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T23:53:39.464491+00:00"
+    },
+    {
+      "url_hash": "2e057679f49f6c78",
+      "canonical_url": "https://www.lesswrong.com/posts/Drj97tmuiWF3e9Xya/anthropic-is-not-living-up-to-its-ideals",
+      "title": "Anthropic is not living up to its ideals",
+      "title_zh": "前员工开炮：Anthropic 言行不一，公关话术油腻",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-05T23:53:39.464491+00:00"
+    },
+    {
+      "url_hash": "dc5f1fe889cb7611",
+      "canonical_url": "https://cryptobriefing.com/deepseek-minimax-huawei-ascend-chips-ai",
+      "title": "DeepSeek and MiniMax show Huawei’s Ascend chips can run frontier AI in production",
+      "title_zh": "DeepSeek、MiniMax跑通昇腾950推理",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-06T00:02:32.930698+00:00"
+    },
+    {
+      "url_hash": "650adfef360907d5",
+      "canonical_url": "https://techcrunch.com/2026/12/04/openai-is-restricting-its-independent-evaluators-apollo-research-exec-says",
+      "title": "OpenAI is restricting its independent evaluators, Apollo Research exec says",
+      "title_zh": "OpenAI被曝限制独立安全评估机构权限",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-06T00:02:32.930698+00:00"
+    },
+    {
+      "url_hash": "db164f27165d3f6f",
+      "canonical_url": "https://techcrunch.com/2026/12/04/in-new-sec-filing-nvidia-faults-its-own-bosses-as-huang-probe-continues",
+      "title": "In new SEC filing, Nvidia faults its own bosses as Huang probe continues",
+      "title_zh": "英伟达推迟季报自曝内控缺陷，黄仁勋涉出口管制被查",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-06T00:02:32.930698+00:00"
+    },
+    {
+      "url_hash": "c04877f669cfdb49",
+      "canonical_url": "https://arstechnica.com/tech-policy/2026/12/california-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent",
+      "title": "California to chatbot-weary customers: Starting in 2027, you can demand a human agent",
+      "title_zh": "加州新法：2027年起AI客服须15分钟内转人工",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-06T00:02:32.930698+00:00"
+    },
+    {
+      "url_hash": "fec4e83fb9165bdf",
+      "canonical_url": "https://www.tomshardware.com/tech-industry/artificial-intelligence/car-owner-uses-claude-to-diagnose-car-problem-from-2-minute-audio-recording-ai-identifies-odd-throbbing-sound-qualified-mechanic-confirms-claudes-spectrogram-analysis-diagnosis",
+      "title": "Car owner uses Claude AI to correctly diagnose car problem from 2-minute audio recording",
+      "title_zh": "车主用Claude分析异响频谱，18分钟精准定位轴承故障",
+      "mode": "daily",
+      "editor": "antigravity-local",
+      "sent_at": "2026-12-06T00:02:32.930698+00:00"
+    },
+    {
+      "url_hash": "7e77599b4b58adad",
+      "canonical_url": "https://9to5google.com/2026/12/05/google-antigravity-5-million-users",
+      "title": "Google Antigravity resets Gemini quota & upgrades remote agents, now has 5M users",
+      "title_zh": "Antigravity 周活破 500 万，Gemini 配额全员重置",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-06T01:39:30.128141+00:00"
+    },
+    {
+      "url_hash": "7f3b3ea4b3ed4a60",
+      "canonical_url": "https://status.openai.com//incidents/01M94FTRJS73YW2AP7XEB4WSES",
+      "title": "Delayed sign-in verification in ChatGPT",
+      "title_zh": "ChatGPT 登录验证延迟，官方称已恢复",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-06T07:04:48.528430+00:00"
+    },
+    {
+      "url_hash": "d54e10d2ce1b1b31",
+      "canonical_url": "https://microsoft.ai/news/mai-transcribe-2-5",
+      "title": "MAI Transcribe 2.5: The new frontier of speech recognition",
+      "title_zh": "MAI Transcribe 2.5 发布：每小时 0.1 美元，1 小时音频 6 秒转完",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-06T07:17:43.101313+00:00"
+    },
+    {
+      "url_hash": "6ff5487501c2d0e3",
+      "canonical_url": "https://www.tomshardware.com/pc-components/gpu-drivers/windows-is-getting-the-open-source-nvidia-gpu-driver-that-unlocks-huge-performance-gains-and-locked-features-in-linux-targets-desktop-and-gaming-use-while-unlocking-software-limitations",
+      "title": "Windows is getting the open-source Nvidia GPU driver that unlocks huge performance gains and locked features in Linux",
+      "title_zh": "开源 Nvidia 驱动 nvdriver 要移植 Windows，解锁显存带宽与 NVENC 限制",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-06T13:06:52.809978+00:00"
+    },
+    {
+      "url_hash": "6e353245f91d95c3",
+      "canonical_url": "https://www.notebookcheck.net/ChatGPT-custom-GPTs-shut-down-on-December-11-How-to-migrate-yours.1469902.0.html",
+      "title": "ChatGPT custom GPTs shut down on December 11: How to migrate yours",
+      "title_zh": "OpenAI 12月11日下线自定义 GPT，强制迁移插件",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-06T14:11:09.292676+00:00"
+    },
+    {
+      "url_hash": "15836b6a47a7b08c",
+      "canonical_url": "https://hy.tencent.ai/research/hymath?langVersion=en",
+      "title": "Tencent solves 65 unsolved math problems with open-weight models and traces",
+      "title_zh": "腾讯开源模型连破 65 道未解数学题",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-06T17:17:07.144132+00:00"
+    },
+    {
+      "url_hash": "1340e8f9aae7659f",
+      "canonical_url": "https://twitter.com/ns123abc/status/2128911006709457268",
+      "title": "OpenAI's CFO reveals \"$3B ad run rate\" was annualized off ONE DAY",
+      "title_zh": "OpenAI 的 30 亿广告年化只算了一天",
+      "mode": "breaking",
+      "editor": "sentinel-deepseek",
+      "sent_at": "2026-12-06T17:17:07.144132+00:00"
+    }
+  ]
+}
