@@ -86,7 +86,7 @@ jobs:
           if [ "${{ inputs.force }}" = "true" ]; then
             EXTRA_FLAGS="--force"
           fi
-          python -m src.main --mode "${{ steps.resolve_mode.outputs.mode }}" --max-items 5 --state-file state/seen_history.json $EXTRA_FLAGS
+          python -m src.main --mode "${{ steps.resolve_mode.outputs.mode }}" --max-items 8 --state-file state/seen_history.json $EXTRA_FLAGS
 
       - name: Persist seen history & daily lock to isolated bot-state branch
         if: steps.run_bot.outputs.state_updated == 'true'

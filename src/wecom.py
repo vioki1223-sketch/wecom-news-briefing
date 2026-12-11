@@ -4,7 +4,8 @@ import logging
 import re
 import time
 from datetime import datetime, timedelta, timezone
-from typing import List, Sequence
+from typing import Dict, List, Optional, Sequence
+from urllib.parse import urlparse
 
 import requests
 
@@ -32,14 +33,42 @@ def _format_single_item_block(idx: int, item: EnrichedBriefItem) -> str:
     pub_bjt = item.published_at.astimezone(BJT).strftime("%m-%d %H:%M")
     lines = [
         f"**{idx}.** <font color=\"info\">【{item.tag}】</font>**{item.title_zh}**",
-        f"> **速览**：{item.summary_zh}",
-        f"> **影响**：{item.impact_zh}",
+        f"> **核心事实**：{item.summary_zh}",
+        f"> **连锁影响**：{item.impact_zh}",
     ]
     if item.opinion_zh:
-        lines.append(f"> **锐评**：{item.opinion_zh}")
+        lines.append(f"> **深度观点**：{item.opinion_zh}")
     lines.append(
         f"> <font color=\"comment\">来源：</font>[{item.source_name}]({item.url}) <font color=\"comment\">· {pub_bjt} BJT</font>"
     )
+    return "\n".join(lines)
+
+
+def _format_breaking_recap_block(recap_items: Sequence[Dict]) -> str:
+    """将过去 24 小时已推送的真突发整理为早报底部极简一行回看，既防重复又保全局。"""
+    lines = ["**📌 近 24 小时已推突发一句话回看**"]
+    for rec in recap_items[:5]:
+        title = str(rec.get("title_zh") or rec.get("title") or "").strip()
+        url = str(rec.get("url") or rec.get("canonical_url") or "").strip()
+        src = str(rec.get("source_name") or "").strip()
+        if not src and url:
+            try:
+                src = urlparse(url).netloc.replace("www.", "")
+            except Exception:
+                src = "权威来源"
+        sent_label = ""
+        sent_raw = str(rec.get("sent_at") or "")
+        if sent_raw:
+            try:
+                dt_bjt = datetime.fromisoformat(sent_raw.replace("Z", "+00:00")).astimezone(BJT)
+                sent_label = dt_bjt.strftime("%m-%d %H:%M")
+            except Exception:
+                sent_label = ""
+        meta = " · ".join(x for x in (src, sent_label) if x)
+        if url:
+            lines.append(f"> · [{title}]({url}) <font color=\"comment\">（{meta}）</font>" if meta else f"> · [{title}]({url})")
+        else:
+            lines.append(f"> · {title} <font color=\"comment\">（{meta}）</font>" if meta else f"> · {title}")
     return "\n".join(lines)
 
 
@@ -49,8 +78,9 @@ def render_wecom_messages(
     now_utc: datetime | None = None,
     is_test: bool = False,
     editor_badge: str = "",
+    breaking_recap: Optional[Sequence[Dict]] = None,
 ) -> List[str]:
-    """将新闻列表渲染为符合企业微信 4096 UTF-8 字节硬上限的 Markdown 消息切片列表。"""
+    """将深度内参新闻列表渲染为符合企业微信 4096 UTF-8 字节硬上限的 Markdown 消息切片列表。"""
     if not items:
         return []
 
@@ -59,33 +89,36 @@ def render_wecom_messages(
     time_str = now_bjt.strftime("%H:%M")
 
     if mode == "breaking":
-        title_prefix = "🧪 【连通实测 · 实时突发快讯】" if is_test else "🚨 【实时突发快讯】"
-        sub = editor_badge or f"监测时间：{date_str} {time_str}（北京时间）· 高优动态直达"
+        title_prefix = "🧪 【连通实测 · 深度突发快讯】" if is_test else "🚨 【深度突发快讯】"
+        sub = editor_badge or f"监测时间：{date_str} {time_str}（北京时间）· 严选真突发直达"
         header_base = (
             f"## {title_prefix}\n"
             f"<font color=\"comment\">{sub}</font>\n"
         )
     else:
-        title_prefix = f"🧪 【部署实测】每日科技与全球早报（{date_str}）" if is_test else f"📰 每日科技与全球早报（{date_str}）"
-        sub = editor_badge or "聚焦 OpenAI / Codex / Gemini / DeepSeek · 硬件外设 · 全球要闻"
+        title_prefix = f"🧪 【部署实测】每日科技深度内参（{date_str}）" if is_test else f"📰 每日科技深度内参（{date_str}）"
+        sub = editor_badge or "聚焦硬核 AI 与编程生态 · 重磅芯片硬件 · 全球头版要闻"
         header_base = (
             f"## {title_prefix}\n"
             f"<font color=\"comment\">{sub}</font>\n"
         )
 
     footer = (
-        "\n<font color=\"comment\">—— 群内 @Antigravity + 编号可就任意条目展开深聊 · 全文核验防重复</font>"
+        "\n<font color=\"comment\">—— 群内 @Antigravity + 编号可结合原文深挖 · 严控信源防刷屏</font>"
     )
 
     blocks = [_format_single_item_block(i + 1, it) for i, it in enumerate(items)]
+    if mode != "breaking" and breaking_recap:
+        blocks.append(_format_breaking_recap_block(breaking_recap))
+
     full_candidate = header_base + "\n" + "\n\n".join(blocks) + "\n" + footer
     if len(full_candidate.encode("utf-8")) <= MAX_WECOM_UTF8_BYTES:
         return [full_candidate]
 
-    # 超出单条 UTF-8 字节水位时，按完整条目优雅拆分为多页发送，绝不截断链接
+    # 超出单条 UTF-8 字节水位时，按完整条目优雅分页发送，绝不截断链接
     chunks: List[List[str]] = []
     current_chunk: List[str] = []
-    overhead_bytes = len(header_base.encode("utf-8")) + len(footer.encode("utf-8")) + 80
+    overhead_bytes = len(header_base.encode("utf-8")) + len(footer.encode("utf-8")) + 90
 
     for blk in blocks:
         test_join = "\n\n".join(current_chunk + [blk])

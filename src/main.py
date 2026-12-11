@@ -16,13 +16,15 @@ from dotenv import load_dotenv
 
 from src.analyzer import (
     BJT,
+    MAX_BREAKING_PER_DAY,
     EnrichedBriefItem,
     build_briefing_items,
+    extract_event_cluster_key,
     filter_and_rank_candidates,
     url_sha256_short,
 )
 from src.article_fetcher import enrich_candidates_with_fulltext
-from src.sources import fetch_all_news
+from src.sources import NewsItem, fetch_all_news
 from src.wecom import render_wecom_messages, send_wecom_markdown
 
 logging.basicConfig(
@@ -36,21 +38,91 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def load_seen_state(state_path: Path) -> Dict:
+    default = {
+        "updated_at": "",
+        "daily_sent_dates": {},
+        "breaking_sent_counts": {},
+        "event_clusters": {},
+        "records": [],
+    }
     if not state_path.exists():
-        return {"updated_at": "", "daily_sent_dates": {}, "records": []}
+        return default
     try:
         data = json.loads(state_path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             data.setdefault("records", [])
             data.setdefault("daily_sent_dates", {})
+            data.setdefault("breaking_sent_counts", {})
+            data.setdefault("event_clusters", {})
             return data
     except Exception as exc:
         logger.warning("读取历史去重库失败 (%s)，初始化为空状态。", type(exc).__name__)
-    return {"updated_at": "", "daily_sent_dates": {}, "records": []}
+    return default
+
+
+def get_today_breaking_count(state_data: Dict, now_utc: Optional[datetime] = None) -> int:
+    """获取北京自然日内已发送的突发条数，用于严格执行每日上限。"""
+    now_utc = now_utc or datetime.now(timezone.utc)
+    today_bjt = now_utc.astimezone(BJT).strftime("%Y-%m-%d")
+    counts = state_data.get("breaking_sent_counts") or {}
+    if today_bjt in counts:
+        try:
+            return int(counts[today_bjt])
+        except Exception:
+            pass
+    # 兼容历史 state 文件：从 records 兜底统计当日突发条数
+    total = 0
+    for rec in state_data.get("records", []):
+        if not isinstance(rec, dict) or rec.get("mode") != "breaking":
+            continue
+        sent_raw = str(rec.get("sent_at") or "")
+        try:
+            dt_bjt = datetime.fromisoformat(sent_raw.replace("Z", "+00:00")).astimezone(BJT)
+            if dt_bjt.strftime("%Y-%m-%d") == today_bjt:
+                total += 1
+        except Exception:
+            continue
+    return total
+
+
+def get_recent_breaking_recap(state_data: Dict, hours: int = 24, now_utc: Optional[datetime] = None) -> List[Dict]:
+    """提取过去 N 小时内已发送的突发记录，用于早报底部极简一句话回看。"""
+    now_utc = now_utc or datetime.now(timezone.utc)
+    cutoff = now_utc - timedelta(hours=hours)
+    recap: List[Dict] = []
+    for rec in reversed(state_data.get("records", [])):
+        if not isinstance(rec, dict) or rec.get("mode") != "breaking":
+            continue
+        sent_raw = str(rec.get("sent_at") or "")
+        try:
+            sent_dt = datetime.fromisoformat(sent_raw.replace("Z", "+00:00"))
+            if sent_dt < cutoff:
+                continue
+        except Exception:
+            continue
+        recap.append(rec)
+        if len(recap) >= 5:
+            break
+    recap.reverse()
+    return recap
+
+
+def filter_post_fulltext_breaking(candidates: Sequence[NewsItem]) -> List[NewsItem]:
+    """突发模式正文抽取后二次风控：严禁放行预发布版或未拿到更新日志的 GitHub 空壳 Release。"""
+    valid: List[NewsItem] = []
+    for c in candidates:
+        if c.is_prerelease or c.fetch_status == "prerelease_skipped":
+            continue
+        if "github.com/" in (c.url or "").lower() and "/releases/tag/" in (c.url or "").lower():
+            if c.fetch_status != "fulltext" or len((c.article_text or "").strip()) < 80:
+                logger.info("拦截空正文 GitHub Release，拒绝误发：%s", c.title)
+                continue
+        valid.append(c)
+    return valid
 
 
 def pull_remote_state(state_path: Path) -> bool:
-    """从远端 GitHub 孤立分支 bot-state 同步最新去重状态与当日早报互斥锁。"""
+    """从远端 GitHub 孤立分支 bot-state 同步最新去重状态、事件冷却与当日早报互斥锁。"""
     try:
         r = subprocess.run(
             ["git", "fetch", "origin", "bot-state", "--depth=1"],
@@ -124,20 +196,37 @@ def save_seen_state(
 ) -> None:
     now_utc = datetime.now(timezone.utc)
     cutoff = now_utc - timedelta(days=RETENTION_DAYS)
+    cluster_cutoff = now_utc - timedelta(hours=48)
     today_bjt = now_utc.astimezone(BJT).strftime("%Y-%m-%d")
 
     existing_records = state_data.get("records", [])
     daily_sent_dates = dict(state_data.get("daily_sent_dates") or {})
+    breaking_sent_counts = dict(state_data.get("breaking_sent_counts") or {})
+    event_clusters = dict(state_data.get("event_clusters") or {})
 
-    # 清理 14 天前的日期锁
     cutoff_date_str = cutoff.astimezone(BJT).strftime("%Y-%m-%d")
     daily_sent_dates = {d: v for d, v in daily_sent_dates.items() if d >= cutoff_date_str}
+    breaking_sent_counts = {d: v for d, v in breaking_sent_counts.items() if d >= cutoff_date_str}
+
+    # 清理 48 小时前的事件冷却键
+    fresh_clusters: Dict[str, str] = {}
+    for k, ts_str in event_clusters.items():
+        try:
+            dt = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+            if dt >= cluster_cutoff:
+                fresh_clusters[k] = ts_str
+        except Exception:
+            continue
+
     if mode == "daily" and new_items:
         daily_sent_dates[today_bjt] = {
             "by": editor,
             "at": now_utc.astimezone(BJT).isoformat(),
             "count": len(new_items),
         }
+    elif mode == "breaking" and new_items:
+        prev_cnt = get_today_breaking_count(state_data, now_utc=now_utc)
+        breaking_sent_counts[today_bjt] = prev_cnt + len(new_items)
 
     pruned: List[Dict] = []
     seen_hashes: Set[str] = set()
@@ -158,6 +247,9 @@ def save_seen_state(
             pruned.append(rec)
 
     for it in new_items:
+        cluster_key = it.event_cluster or extract_event_cluster_key(it.raw_title, it.summary_zh, it.url)
+        if cluster_key:
+            fresh_clusters[cluster_key] = now_utc.isoformat()
         if it.url_hash in seen_hashes:
             continue
         seen_hashes.add(it.url_hash)
@@ -165,10 +257,13 @@ def save_seen_state(
             {
                 "url_hash": it.url_hash,
                 "canonical_url": it.canonical_url,
+                "url": it.url,
+                "source_name": it.source_name,
                 "title": it.raw_title,
                 "title_zh": it.title_zh,
                 "mode": mode,
                 "editor": editor,
+                "event_cluster": cluster_key,
                 "sent_at": now_utc.isoformat(),
             }
         )
@@ -177,6 +272,8 @@ def save_seen_state(
     payload = {
         "updated_at": now_utc.isoformat(),
         "daily_sent_dates": daily_sent_dates,
+        "breaking_sent_counts": breaking_sent_counts,
+        "event_clusters": fresh_clusters,
         "records": pruned[-500:],
     }
     state_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -235,6 +332,7 @@ def _export_digest(args: argparse.Namespace, state_data: Dict) -> int:
     records = state_data.get("records", [])
     seen_hashes: Set[str] = {str(r.get("url_hash")) for r in records if r.get("url_hash")}
     seen_titles = [str(r.get("title") or "") for r in records] + [str(r.get("title_zh") or "") for r in records]
+    recent_clusters = dict(state_data.get("event_clusters") or {})
 
     raw_items = fetch_all_news(hours_lookback=hours_lookback)
     candidates = filter_and_rank_candidates(
@@ -242,17 +340,26 @@ def _export_digest(args: argparse.Namespace, state_data: Dict) -> int:
         seen_hashes=set() if args.ignore_seen else seen_hashes,
         seen_titles=[] if args.ignore_seen else seen_titles,
         mode=mode,
+        recent_clusters={} if args.ignore_seen else recent_clusters,
     )
 
+    pool_limit = 6 if mode == "breaking" else 20
     if candidates:
-        enrich_candidates_with_fulltext(candidates[:12], max_workers=6, max_chars=2400)
+        enrich_candidates_with_fulltext(candidates[:pool_limit], max_workers=6, max_chars=3000)
+
+    final_candidates = (
+        filter_post_fulltext_breaking(candidates[:pool_limit])
+        if mode == "breaking"
+        else [c for c in candidates[:pool_limit] if not c.is_prerelease and c.fetch_status != "prerelease_skipped"]
+    )
 
     out_path = Path(args.export_digest)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     export_payload = {
         "exported_at_bjt": datetime.now(timezone.utc).astimezone(BJT).strftime("%Y-%m-%d %H:%M:%S"),
         "mode": mode,
-        "recent_sent_titles": [str(r.get("title_zh") or r.get("title") or "") for r in records[-25:]],
+        "recent_sent_titles": [str(r.get("title_zh") or r.get("title") or "") for r in records[-30:]],
+        "recent_breaking_24h": get_recent_breaking_recap(state_data, hours=24),
         "candidates": [
             {
                 "index": idx,
@@ -269,11 +376,11 @@ def _export_digest(args: argparse.Namespace, state_data: Dict) -> int:
                 "summary_raw": c.summary_raw,
                 "article_text": c.article_text,
             }
-            for idx, c in enumerate(candidates[:12])
+            for idx, c in enumerate(final_candidates)
         ],
     }
     out_path.write_text(json.dumps(export_payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    logger.info("已导出含全文正文的采编素材包：%s（%d 条候选）", out_path, len(export_payload["candidates"]))
+    logger.info("已导出含全文正文的采编素材包：%s（%d 条高信噪候选）", out_path, len(export_payload["candidates"]))
     return 0
 
 
@@ -327,6 +434,7 @@ def _publish_authored_json(args: argparse.Namespace, state_path: Path, state_dat
                 published_at=pub_dt,
                 url_hash=url_sha256_short(canonical),
                 raw_title=raw_title,
+                event_cluster=extract_event_cluster_key(raw_title, str(entry.get("summary_zh") or ""), url),
             )
         )
 
@@ -335,11 +443,18 @@ def _publish_authored_json(args: argparse.Namespace, state_path: Path, state_dat
         return 0
 
     badge = (
-        "🧠 本期由 Antigravity 亲读原文交叉核实并执笔"
+        "🧠 本期由 Antigravity 亲读原文核实执笔 · 深度科技内参"
         if "antigravity" in editor.lower()
-        else "☁️ 云端深度读正文自动生成"
+        else "☁️ 云端深度推理自动生成 · 深度科技内参"
     )
-    messages = render_wecom_messages(enriched, mode=mode, is_test=is_test, editor_badge=badge)
+    breaking_recap = get_recent_breaking_recap(state_data, hours=24) if mode == "daily" else None
+    messages = render_wecom_messages(
+        enriched,
+        mode=mode,
+        is_test=is_test,
+        editor_badge=badge,
+        breaking_recap=breaking_recap,
+    )
 
     if args.dry_run:
         for idx, msg in enumerate(messages, start=1):
@@ -408,6 +523,16 @@ def run(args: argparse.Namespace) -> int:
         write_github_output("state_updated", "false")
         return 0
 
+    # 突发模式每日硬上限守卫（上限 4 条/天，防止任何场景下刷屏）
+    remaining_breaking_budget = MAX_BREAKING_PER_DAY
+    if mode == "breaking" and not is_test and not args.force:
+        today_breaking = get_today_breaking_count(state_data)
+        remaining_breaking_budget = max(0, MAX_BREAKING_PER_DAY - today_breaking)
+        if remaining_breaking_budget <= 0:
+            logger.info("今日突发推送已达硬上限（%d/%d 条），自动静默保护。", today_breaking, MAX_BREAKING_PER_DAY)
+            write_github_output("state_updated", "false")
+            return 0
+
     records = state_data.get("records", [])
     seen_hashes: Set[str] = {str(r.get("url_hash")) for r in records if r.get("url_hash")}
     seen_titles: List[str] = []
@@ -416,6 +541,7 @@ def run(args: argparse.Namespace) -> int:
             seen_titles.append(str(r["title"]))
         if r.get("title_zh"):
             seen_titles.append(str(r["title_zh"]))
+    recent_clusters = dict(state_data.get("event_clusters") or {})
 
     raw_items = fetch_all_news(hours_lookback=hours_lookback)
     candidates = filter_and_rank_candidates(
@@ -423,39 +549,59 @@ def run(args: argparse.Namespace) -> int:
         seen_hashes=set() if (is_test or args.ignore_seen) else seen_hashes,
         seen_titles=[] if (is_test or args.ignore_seen) else seen_titles,
         mode=mode,
+        recent_clusters={} if (is_test or args.ignore_seen) else recent_clusters,
     )
 
     if not candidates:
-        logger.info("当前无符合条件的新增新闻（mode=%s），静默结束。", args.mode)
+        logger.info("当前无符合条件的新增高信噪新闻（mode=%s），静默结束。", args.mode)
         write_github_output("state_updated", "false")
         return 0
 
-    # 彻底告别看标题脑补：并发还原真实 URL 并抓取网页全文正文再喂给模型
-    enrich_candidates_with_fulltext(candidates[:10], max_workers=6, max_chars=2200)
+    fetch_limit = 6 if mode == "breaking" else 16
+    enrich_candidates_with_fulltext(candidates[:fetch_limit], max_workers=6, max_chars=3000)
+
+    if mode == "breaking":
+        candidates = filter_post_fulltext_breaking(candidates[:fetch_limit])
+    else:
+        candidates = [c for c in candidates[:fetch_limit] if not c.is_prerelease and c.fetch_status != "prerelease_skipped"]
+
+    if not candidates:
+        logger.info("正文复核后无有效候选（mode=%s），静默结束。", args.mode)
+        write_github_output("state_updated", "false")
+        return 0
+
     article_map = {c.canonical_url: c.article_text for c in candidates if c.article_text}
 
+    effective_max = min(args.max_items, remaining_breaking_budget, 2) if mode == "breaking" else args.max_items
     enriched = build_briefing_items(
         candidates=candidates,
         mode=mode,
         recent_seen_titles=[] if is_test else seen_titles,
-        max_items=args.max_items,
+        max_items=effective_max,
     )
 
     if not enriched:
-        logger.info("经 AI 核验后无值得打扰的高优动态（mode=%s），静默结束。", args.mode)
+        logger.info("经深度模型核验后无值得打扰的高优动态（mode=%s），静默结束。", args.mode)
         write_github_output("state_updated", "false")
         return 0
 
     badge = (
-        "☁️ 本机离线自动接管 · 已读网页正文深度分析"
-        if os.environ.get("GITHUB_ACTIONS") == "true"
-        else "⚡ 已读网页正文深度分析"
+        "☁️ 云端深度推理自动接管 · 每日科技深度内参"
+        if mode == "daily"
+        else "⚡ 云端深度推理复核 · 严选突发直达"
     )
-    messages = render_wecom_messages(enriched, mode=mode, is_test=is_test, editor_badge=badge)
+    breaking_recap = get_recent_breaking_recap(state_data, hours=24) if mode == "daily" else None
+    messages = render_wecom_messages(
+        enriched,
+        mode=mode,
+        is_test=is_test,
+        editor_badge=badge,
+        breaking_recap=breaking_recap,
+    )
 
     if args.dry_run:
         for idx, msg in enumerate(messages, start=1):
-            print(f"\n===== DRY-RUN PREVIEW ({idx}/{len(messages)}, {len(msg.encode('utf-8'))} bytes) =====")
+            print(f"\n===== WECOM MESSAGE PREVIEW ({idx}/{len(messages)}, {len(msg.encode('utf-8'))} bytes) =====")
             print(msg)
         write_github_output("state_updated", "false")
         return 0
@@ -472,36 +618,41 @@ def run(args: argparse.Namespace) -> int:
         Path(args.latest_cache),
         enriched,
         mode=mode,
-        editor="cloud-deepseek",
+        editor="cloud-reasoner",
         article_map=article_map,
     )
 
     if not args.no_save_state and not is_test:
-        save_seen_state(state_path, state_data, enriched, mode=mode, editor="cloud-deepseek")
+        save_seen_state(state_path, state_data, enriched, mode=mode, editor="cloud-reasoner")
         write_github_output("state_updated", "true")
         if args.sync_remote_state:
             push_remote_state(state_path)
     else:
         write_github_output("state_updated", "false")
 
-    logger.info("本次任务执行完毕：共推送 %d 条精选资讯（分 %d 条消息）。", len(enriched), len(messages))
+    logger.info("简报任务完成：推送 %d 条新闻，共发送 %d 条企微消息（mode=%s）。", len(enriched), len(messages), args.mode)
     return 0
 
 
-def parse_args(argv: List[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="企业微信每日新闻简报与实时突发快讯推送机器人（双轨总编版）")
-    parser.add_argument("--mode", choices=["daily", "breaking", "test"], default="daily")
-    parser.add_argument("--max-items", type=int, default=5)
-    parser.add_argument("--state-file", default="state/seen_history.json")
-    parser.add_argument("--latest-cache", default="state/latest_briefing.json")
-    parser.add_argument("--export-digest", default="", help="导出含网页全文正文的采编素材包路径")
-    parser.add_argument("--publish-json", default="", help="推送 Antigravity 亲笔定稿 JSON 路径")
-    parser.add_argument("--digest-source", default="state/pending_digest.json", help="配合 --publish-json 回填真实 URL 与全文的素材包")
-    parser.add_argument("--sync-remote-state", action="store_true", help="运行前拉取、推送后回写远端 origin/bot-state 分支")
-    parser.add_argument("--force", action="store_true", help="忽略当日早报互斥锁强制运行")
-    parser.add_argument("--ignore-seen", action="store_true", help="导出/测试时忽略历史去重库")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--no-save-state", action="store_true")
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="企业微信每日科技深度内参 & 严选突发快讯机器人")
+    parser.add_argument(
+        "--mode",
+        choices=("daily", "breaking", "test"),
+        default="daily",
+        help="运行模式：daily（早 8 点深度内参）、breaking（严选实时突发）、test（实测不写状态）",
+    )
+    parser.add_argument("--max-items", type=int, default=8, help="早报弹性上限条数（宁缺毋滥，默认 8）")
+    parser.add_argument("--state-file", default="state/seen_history.json", help="历史已推送去重状态文件")
+    parser.add_argument("--latest-cache", default="state/latest_briefing.json", help="企微追问上下文缓存路径")
+    parser.add_argument("--export-digest", default="", help="导出含全文正文的采编素材 JSON 路径（供 Antigravity 亲读）")
+    parser.add_argument("--publish-json", default="", help="直接发布 Antigravity 亲笔撰写的定稿 JSON 路径")
+    parser.add_argument("--digest-source", default="state/pending_digest.json", help="配合 --publish-json 回填原文链接与正文")
+    parser.add_argument("--sync-remote-state", action="store_true", help="运行前后与远端 origin/bot-state 双向同步去重与互斥锁")
+    parser.add_argument("--force", action="store_true", help="忽略当日早报互斥锁或突发上限强制执行")
+    parser.add_argument("--dry-run", action="store_true", help="仅渲染预览不实际推送企业微信")
+    parser.add_argument("--no-save-state", action="store_true", help="不写回本地状态文件")
+    parser.add_argument("--ignore-seen", action="store_true", help="测试时忽略历史去重记录")
     return parser.parse_args(argv)
 
 
